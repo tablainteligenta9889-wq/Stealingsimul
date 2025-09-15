@@ -1,0 +1,735 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Stealing Simulator — Tiny Heist</title>
+<style>
+  :root{
+    --bg:#0f1724; --card:#0b1220; --accent:#ffb703; --muted:#94a3b8; --danger:#ef4444;
+    --glass: rgba(255,255,255,0.03);
+  }
+  *{box-sizing:border-box;font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#071028 0%, #081427 60%);color:#e6eef8}
+  .wrap{max-width:1100px;margin:22px auto;padding:18px;display:grid;grid-template-columns: 360px 1fr;gap:18px;}
+  .panel{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 22px rgba(3,7,18,0.6);border:1px solid rgba(255,255,255,0.02)}
+  header{grid-column:1/-1;display:flex;align-items:center;gap:12px;margin-bottom:6px}
+  h1{margin:0;font-size:20px;letter-spacing:-0.2px}
+  .small{font-size:12px;color:var(--muted)}
+  .left .stats{display:grid;gap:8px}
+  .stat{background:var(--glass);padding:8px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+  .controls{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+  button{background:linear-gradient(180deg, #122433, #0e1b2a);color:#e6eef8;border:1px solid rgba(255,255,255,0.03);padding:10px;border-radius:8px;cursor:pointer}
+  button.secondary{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+  .targets{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .target{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent);border:1px solid rgba(255,255,255,0.02)}
+  .target .meta{font-size:13px;color:var(--muted)}
+  .main .top{display:flex;gap:12px;align-items:center;justify-content:space-between}
+  .log{height:260px;overflow:auto;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:10px;border-radius:8px;margin-top:10px;font-size:13px}
+  .shop-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .item{padding:8px;border-radius:8px;background:var(--glass);display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;gap:8px;align-items:center}
+  .progress{height:10px;background:#081422;border-radius:999px;overflow:hidden}
+  .bar{height:100%;background:linear-gradient(90deg,var(--accent),#ff6f3c)}
+  .right-stats{display:flex;gap:10px;align-items:center}
+  .muted{color:var(--muted)}
+  .danger{color:var(--danger)}
+  footer{grid-column:1/-1;margin-top:10px;text-align:center;color:var(--muted);font-size:13px}
+  .big{font-size:18px;font-weight:700}
+  .center{display:flex;align-items:center;justify-content:center}
+  .badge{background:#0f1728;border-radius:999px;padding:4px 8px}
+  .achieve{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .ach{padding:6px 8px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:13px}
+  @media(max-width:900px){
+    .wrap{grid-template-columns:1fr; padding:10px}
+    header{flex-direction:column;align-items:flex-start;gap:8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="display:flex;gap:12px;align-items:center">
+      <div class="badge">🕶️ Tiny Heist</div>
+      <h1>Tiny Heist — Stealing Simulator</h1>
+      <div class="small">— index.html single file build</div>
+    </div>
+    <div style="margin-left:auto" class="small muted">Tips: Try different targets, buy tools, or bribe police!</div>
+  </header>
+
+  <!-- LEFT: player + actions -->
+  <aside class="panel left">
+    <div class="stats">
+      <div class="stat">
+        <div>
+          <div class="small muted">Player</div>
+          <div id="playerName" class="big">Rookie</div>
+        </div>
+        <div class="center">
+          <button id="renameBtn" class="secondary">Rename</button>
+        </div>
+      </div>
+
+      <div class="stat">
+        <div>
+          <div class="small muted">Cash</div>
+          <div id="cash" class="big">€0</div>
+        </div>
+        <div>
+          <div class="small muted">Heat</div>
+          <div id="heat" class="danger">0</div>
+        </div>
+      </div>
+
+      <div class="stat" title="Chance modifiers">
+        <div>
+          <div class="small muted">Skills</div>
+          <div id="skills" class="small">Stealth: 1 • Lockpicking: 1 • Speed: 1</div>
+        </div>
+        <div>
+          <div class="small muted">Gear</div>
+          <div id="gear" class="small">None</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div style="display:flex;gap:8px">
+        <button id="newRun">New Run</button>
+        <button id="saveBtn" class="secondary">Save</button>
+      </div>
+
+      <div>
+        <div class="small muted">Available Targets</div>
+        <div class="targets" id="targets"></div>
+      </div>
+
+      <div>
+        <div class="small muted" style="margin-top:8px">Quick Actions</div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button id="layLowBtn" class="secondary">Lay Low (-heat)</button>
+          <button id="bribeBtn">Bribe Police</button>
+        </div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="small muted">Player Inventory</div>
+        <div id="inventory" class="small muted">Empty</div>
+      </div>
+
+      <div style="margin-top:8px">
+        <div class="small muted">Cooldown</div>
+        <div id="cooldown" class="small muted">Ready</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- RIGHT: main game -->
+  <main class="panel main">
+    <div class="top">
+      <div>
+        <div class="small muted">Current Run</div>
+        <div id="runInfo" class="big">No active job</div>
+      </div>
+      <div class="right-stats">
+        <div>
+          <div class="small muted">Police Alert</div>
+          <div id="police" class="small">0%</div>
+        </div>
+        <div>
+          <div class="small muted">Time</div>
+          <div id="time" class="small">00:00</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:12px;align-items:flex-start">
+      <div style="flex:1">
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="attemptBtn" style="font-weight:700">Attempt Steal</button>
+          <button id="autoBtn" class="secondary">Auto-Attempt</button>
+          <button id="stopAuto" class="secondary" disabled>Stop</button>
+          <div class="small muted" style="margin-left:auto">Difficulty:
+            <select id="difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="log" id="log"></div>
+      </div>
+
+      <div style="width:280px">
+        <div class="small muted">Shop & Upgrades</div>
+        <div class="shop-list" id="shop"></div>
+
+        <div style="margin-top:10px">
+          <div class="small muted">Achievements</div>
+          <div class="achieve" id="achievements"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer class="panel">
+    Controls: Select a target and click "Attempt Steal". Use shop to buy tools. Save runs locally. — Made with ❤️
+  </footer>
+</div>
+
+<script>
+/*
+  Tiny Heist — Single-file stealing simulator.
+  All functionality is in this file. Tweak config in GAME_CONFIG.
+*/
+
+/* -------------------- Configuration -------------------- */
+const GAME_CONFIG = {
+  startCash: 100,
+  heatDecayPerLayLow: 15,
+  basePoliceChancePerHeat: 0.6, // % police alert per 1 heat
+  cooldownSec: 3,
+  autoAttemptIntervalMs: 1200,
+  difficultyModifiers: {
+    easy: 0.9,
+    normal: 1,
+    hard: 1.2
+  },
+  localKey: 'tiny-heist-save-v1'
+};
+
+/* -------------------- Game State -------------------- */
+let STATE = {
+  name: 'Rookie',
+  cash: 0,
+  heat: 0,           // higher heat increases police chance
+  skills: { stealth:1, lock:1, speed:1 },
+  gear: [],          // purchased tools
+  inventory: {},     // stolen items (name -> count)
+  cooldownUntil: 0,
+  activeTarget: null,
+  policeAlert: 0,    // percentage
+  runMinutes: 0,
+  autoAttempt: false,
+  achievements: {},
+  leaderboard: [],   // local only
+  timeStarted: null
+};
+
+/* -------------------- Data -------------------- */
+const TARGETS_POOL = [
+  { id:'wallet', name:'Distracted Pedestrian', risk:10, reward:[10,40], time:0.5, required:null, desc:'Pickpocket a walking civilian.' },
+  { id:'home', name:'Unlocked House', risk:25, reward:[60,140], time:1, required:null, desc:'Take valuables from a poorly secured home.' },
+  { id:'car', name:'Parked Car (loose)', risk:30, reward:[80,200], time:1.2, required:null, desc:'Break into an unattended car.' },
+  { id:'shop', name:'Corner Shop (register)', risk:45, reward:[120,320], time:1.6, required:'mask', desc:'Open the register quickly; requires mask or higher stealth.' },
+  { id:'jewel', name:'Jewelry Stall', risk:60, reward:[220,600], time:2.2, required:'crowbar', desc:'High reward and high risk.' },
+  { id:'museum', name:'Small Museum', risk:80, reward:[500,1600], time:3.5, required:'drill', desc:'High-value target; police will spike fast.' }
+];
+
+const SHOP_ITEMS = [
+  { id:'mask', name:'Mask', price:100, desc:'Reduces chance to be identified. Unlocks some targets.' },
+  { id:'crowbar', name:'Crowbar', price:220, desc:'Helps break in; reduces time on heavy targets.' },
+  { id:'drill', name:'Portable Drill', price:600, desc:'Needed for high-end safes.' },
+  { id:'lockpick', name:'Basic Lockpick Set', price:150, desc:'Improves lockpicking skill.' },
+  { id:'getaway', name:'Getaway Bike', price:500, desc:'Reduces heat increase from failed runs.' },
+  { id:'bribe', name:'Police Bribe (single)', price:400, desc:'Instantly reduces police alert when used (consumable).' }
+];
+
+const ACHIEVEMENTS = [
+  { id:'first', name:'First Score', desc:'Complete your first successful steal.' },
+  { id:'bigtime', name:'Big Time', desc:'Steal 1000+ in one haul.' },
+  { id:'heatmaster', name:'Heatmaster', desc:'Reach 100 heat.' },
+  { id:'shopaholic', name:'Shopaholic', desc:'Buy 5 items from the shop.' }
+];
+
+/* -------------------- Utility functions -------------------- */
+function rnd(min, max){ return Math.floor(Math.random()*(max-min+1))+min }
+function now(){ return Date.now() }
+function clamp(v, a, b){ return Math.max(a, Math.min(b, v)) }
+function fmtMoney(n){ return '€' + n.toLocaleString() }
+function logLine(s, type='info'){
+  const div = document.getElementById('log');
+  const el = document.createElement('div');
+  el.innerHTML = `<span style="color:${type==='error' ? 'var(--danger)' : (type==='success' ? 'lightgreen': 'var(--muted)')};">[${new Date().toLocaleTimeString()}]</span> ${s}`;
+  div.prepend(el);
+}
+function saveState(){
+  try {
+    localStorage.setItem(GAME_CONFIG.localKey, JSON.stringify(STATE));
+    logLine('Game saved.', 'success');
+  } catch(e){ logLine('Save failed: ' + e.message, 'error') }
+}
+function loadState(){
+  const raw = localStorage.getItem(GAME_CONFIG.localKey);
+  if(raw){
+    try{
+      const parsed = JSON.parse(raw);
+      Object.assign(STATE, parsed);
+      logLine('Save loaded.', 'success');
+    }catch(e){
+      logLine('Failed to load save: ' + e.message, 'error');
+    }
+  } else {
+    logLine('No save found. Starting fresh.', 'info');
+    newGame();
+  }
+}
+function resetGameToDefaults(){
+  STATE = {
+    name: 'Rookie',
+    cash: GAME_CONFIG.startCash,
+    heat: 0,
+    skills: { stealth:1, lock:1, speed:1 },
+    gear: [],
+    inventory: {},
+    cooldownUntil: 0,
+    activeTarget: null,
+    policeAlert: 0,
+    runMinutes: 0,
+    autoAttempt: false,
+    achievements: {},
+    leaderboard: [],
+    timeStarted: now()
+  };
+}
+
+/* -------------------- Game logic functions -------------------- */
+
+function newGame(){
+  resetGameToDefaults();
+  STATE.timeStarted = now();
+  logLine('New run started. Good luck!', 'success');
+  updateUI();
+}
+
+function renamePlayer(){
+  const name = prompt('Enter player name:', STATE.name);
+  if(name) { STATE.name = name.substring(0,20); updateUI(); saveState(); }
+}
+
+function generateTargets(){
+  // difficulty modifies risk slightly
+  const diff = GAME_CONFIG.difficultyModifiers[document.getElementById('difficulty').value];
+  return TARGETS_POOL.map(t => {
+    return {...t, riskEffective: clamp(Math.round(t.risk * diff), 1, 99), rewardAmount: rnd(t.reward[0], t.reward[1]) }
+  });
+}
+
+function showTargets(){
+  const container = document.getElementById('targets');
+  container.innerHTML = '';
+  const list = generateTargets();
+  list.forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'target';
+    el.innerHTML = `<div>
+        <div style="font-weight:600">${t.name}</div>
+        <div class="meta">${t.desc} • Time: ${t.time}m • Risk: ${t.riskEffective}%</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+        <div class="small muted">${fmtMoney(t.rewardAmount)}</div>
+        <div style="display:flex;gap:6px">
+          <button class="secondary" onclick="previewTarget('${t.id}')">Preview</button>
+          <button onclick="selectTarget('${t.id}')">Select</button>
+        </div>
+      </div>`;
+    container.appendChild(el);
+  });
+  // store last generated list for selecting
+  window.__generatedTargets = list;
+}
+
+function previewTarget(id){
+  const t = window.__generatedTargets.find(x => x.id===id);
+  if(!t) return;
+  alert(`${t.name}\n\n${t.desc}\n\nTime: ${t.time} min\nRisk: ${t.riskEffective}%\nReward: ${fmtMoney(t.rewardAmount)}\n${t.required ? 'Requires: ' + t.required : ''}`);
+}
+
+function selectTarget(id){
+  const t = window.__generatedTargets.find(x => x.id===id);
+  if(!t) return;
+  // check requirement
+  if(t.required && !STATE.gear.includes(t.required)){
+    if(!confirm(`Target requires ${t.required}. You don't have it. Proceed anyway? (higher failure)`)) return;
+    // we will treat missing gear as additional risk
+    t.riskEffective = Math.min(98, Math.round(t.riskEffective * 1.35));
+  }
+  STATE.activeTarget = t;
+  STATE.cooldownUntil = 0;
+  STATE.timeStarted = now();
+  logLine(`Selected target: ${t.name}. Reward ~ ${fmtMoney(t.rewardAmount)}.`, 'info');
+  updateUI();
+}
+
+function attemptSteal(){
+  const nowTs = now();
+  if(STATE.cooldownUntil > nowTs){
+    const left = Math.ceil((STATE.cooldownUntil - nowTs)/1000);
+    logLine(`You must wait ${left}s before the next attempt.`, 'error');
+    return;
+  }
+  const t = STATE.activeTarget;
+  if(!t){ logLine('No target selected.', 'error'); return; }
+
+  // Time penalty & cooldown
+  STATE.cooldownUntil = nowTs + GAME_CONFIG.cooldownSec*1000;
+
+  // Determine success chance
+  const successChance = calculateSuccessChance(t);
+  const roll = Math.random()*100;
+  const success = roll < successChance;
+
+  // Experience changes and heat
+  const baseHeatChange = success ? rnd(4,10) : rnd(8,22);
+  const heatChange = Math.round(baseHeatChange * (STATE.gear.includes('getaway') ? 0.75 : 1));
+  STATE.heat = clamp(STATE.heat + heatChange, 0, 999);
+
+  // police alert increases as heat increases and on failure
+  STATE.policeAlert = clamp(STATE.policeAlert + Math.round(heatChange * GAME_CONFIG.basePoliceChancePerHeat/100), 0, 100);
+
+  if(success){
+    // reward
+    const reward = t.rewardAmount + Math.round(STATE.skills.stealth * rnd(0,10));
+    STATE.cash += reward;
+    STATE.inventory[t.id] = (STATE.inventory[t.id]||0) + 1;
+    logLine(`Success! You stole ${fmtMoney(reward)} from ${t.name}. Heat +${heatChange}`, 'success');
+
+    // achievements
+    checkAchievements('success', reward);
+    // chance of side effects
+    if(Math.random() < 0.08) {
+      randomEvent('witness');
+    }
+  } else {
+    // failure consequences
+    logLine(`Failed the attempt (rolled ${roll.toFixed(1)} vs ${successChance.toFixed(1)}). Heat +${heatChange}`, 'error');
+
+    // possibility of police chase/arrest
+    const arrestRoll = Math.random()*(100-State.policeAlert);
+    if(arrestRoll > 90){
+      // arrested
+      const fine = Math.round(Math.min(STATE.cash, rnd(50, 300)));
+      STATE.cash -= fine;
+      STATE.heat = clamp(Math.round(STATE.heat*0.6), 0, 999);
+      STATE.policeAlert = clamp(Math.round(STATE.policeAlert*1.3), 0, 100);
+      logLine(`You were stopped and fined ${fmtMoney(fine)}. Heat dropped but police alert increased.`, 'error');
+      checkAchievements('arrest');
+    } else if(Math.random() < 0.35){
+      randomEvent('near-miss');
+    }
+  }
+
+  // police might respond based on policeAlert
+  maybePoliceResponse();
+
+  updateUI();
+  saveState();
+}
+
+function calculateSuccessChance(target){
+  // base: inverse to target risk, modified by skills, gear, difficulty and heat
+  const skillFactor = (STATE.skills.stealth*3 + STATE.skills.lock + STATE.skills.speed)/5;
+  const gearBonus = (STATE.gear.includes('mask')?6:0) + (STATE.gear.includes('lockpick')?5:0);
+  const difficulty = GAME_CONFIG.difficultyModifiers[document.getElementById('difficulty').value];
+  const base = clamp(100 - target.riskEffective, 2, 98);
+  const heatPenalty = clamp(STATE.heat * 0.12, 0, 30);
+  const composed = base + skillFactor*3 + gearBonus - heatPenalty;
+  const final = clamp(composed / difficulty, 1, 98);
+  return final;
+}
+
+function maybePoliceResponse(){
+  // higher policeAlert increases chance of police event
+  const chance = STATE.policeAlert;
+  if(Math.random()*100 < chance){
+    const severity = Math.random();
+    if(severity > 0.85){
+      // raid: lose some cash, heat spikes
+      const loss = Math.round(Math.min(STATE.cash, rnd(100, 600)));
+      STATE.cash -= loss;
+      STATE.heat = clamp(STATE.heat + rnd(20,40), 0, 999);
+      logLine(`Police raid! You lost ${fmtMoney(loss)} and heat spiked.`, 'error');
+      checkAchievements('raid');
+    } else {
+      // minor police interference
+      STATE.heat = clamp(STATE.heat + rnd(5,12), 0, 999);
+      logLine('Police presence increased in the area — be careful.', 'error');
+    }
+    // police alert reduces slowly after event a bit
+    STATE.policeAlert = clamp(Math.round(STATE.policeAlert*0.75), 0, 100);
+  }
+}
+
+/* -------------------- Random events -------------------- */
+function randomEvent(key){
+  switch(key){
+    case 'witness':
+      logLine('A witness spotted you! They might call the police.', 'error');
+      STATE.policeAlert = clamp(STATE.policeAlert + rnd(5,20), 0, 100);
+      break;
+    case 'near-miss':
+      logLine('You almost got caught but slipped away.', 'info');
+      STATE.heat = clamp(STATE.heat + rnd(3,8), 0, 999);
+      break;
+    default:
+      logLine('You encounter a small unexpected event.', 'info');
+  }
+  updateUI();
+}
+
+/* -------------------- Shop and upgrades -------------------- */
+function renderShop(){
+  const container = document.getElementById('shop');
+  container.innerHTML = '';
+  SHOP_ITEMS.forEach(item => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    const owned = STATE.gear.includes(item.id) || (STATE.inventory[item.id]||0) > 0;
+    el.innerHTML = `<div style="font-weight:700">${item.name} <span class="small muted">(${fmtMoney(item.price)})</span></div>
+      <div class="small muted">${item.desc}</div>
+      <div style="display:flex;gap:6px;align-items:center;justify-content:space-between">
+        <div class="small muted">${owned ? 'Owned' : ''}</div>
+        <div>
+          <button onclick="buyItem('${item.id}')" ${owned ? 'disabled' : ''}>Buy</button>
+        </div>
+      </div>`;
+    container.appendChild(el);
+  });
+}
+
+function buyItem(id){
+  const item = SHOP_ITEMS.find(x=>x.id===id);
+  if(!item) return;
+  if(STATE.cash < item.price){ logLine('Not enough cash.', 'error'); return; }
+  STATE.cash -= item.price;
+  // Some items apply immediate / passive effects
+  if(item.id === 'lockpick') STATE.skills.lock += 1;
+  else if(item.id === 'crowbar') STATE.skills.speed += 1;
+  else if(item.id === 'getaway') STATE.skills.speed += 1;
+  else if(item.id === 'drill') STATE.skills.lock += 2;
+  // consumable 'bribe' added to inventory
+  if(item.id === 'bribe'){
+    STATE.inventory.bribe = (STATE.inventory.bribe||0) + 1;
+  } else {
+    STATE.gear.push(item.id);
+  }
+  logLine(`Bought ${item.name} for ${fmtMoney(item.price)}.`, 'success');
+  renderShop();
+  updateUI();
+  saveState();
+  checkAchievements('buy');
+}
+
+/* -------------------- Actions: Lay low, Bribe, Use item -------------------- */
+function layLow(){
+  // reduces heat
+  const reduction = GAME_CONFIG.heatDecayPerLayLow;
+  STATE.heat = clamp(STATE.heat - reduction, 0, 999);
+  STATE.policeAlert = clamp(Math.round(STATE.policeAlert*0.85), 0, 100);
+  logLine(`You lay low. Heat -${reduction}.`, 'success');
+  updateUI();
+  saveState();
+}
+
+function bribePolice(){
+  // use a bribe item if available, else offer to spend cash
+  if((STATE.inventory.bribe||0) > 0){
+    STATE.inventory.bribe -= 1;
+    STATE.policeAlert = clamp(STATE.policeAlert - rnd(20,45), 0, 100);
+    STATE.heat = clamp(STATE.heat - rnd(8,20), 0, 999);
+    logLine('Used a bribe item. Police alert reduced.', 'success');
+  } else {
+    if(STATE.cash < 150){ logLine('Not enough cash to bribe (min €150).', 'error'); return; }
+    const price = Math.round(Math.min(STATE.cash*0.35, 600));
+    if(confirm(`Spend ${fmtMoney(price)} to bribe local cops?`)){
+      STATE.cash -= price;
+      STATE.policeAlert = clamp(STATE.policeAlert - rnd(20,50), 0, 100);
+      STATE.heat = clamp(STATE.heat - rnd(6,16), 0, 999);
+      logLine(`You bribed local police for ${fmtMoney(price)}.`, 'success');
+    }
+  }
+  updateUI();
+  saveState();
+}
+
+/* -------------------- Achievements & Leaderboard -------------------- */
+function checkAchievements(type, value){
+  // simple checks
+  if(type === 'success' && !STATE.achievements.first){
+    STATE.achievements.first = true;
+    logLine('Achievement unlocked: First Score!', 'success');
+  }
+  if(type === 'success' && value >= 1000 && !STATE.achievements.bigtime){
+    STATE.achievements.bigtime = true;
+    logLine('Achievement unlocked: Big Time!', 'success');
+  }
+  if(STATE.heat >= 100 && !STATE.achievements.heatmaster){
+    STATE.achievements.heatmaster = true;
+    logLine('Achievement unlocked: Heatmaster!', 'info');
+  }
+  // purchases
+  if(type === 'buy'){
+    const bought = STATE.gear.length;
+    if(bought >= 5 && !STATE.achievements.shopaholic){
+      STATE.achievements.shopaholic = true;
+      logLine('Achievement unlocked: Shopaholic!', 'info');
+    }
+  }
+  renderAchievements();
+  saveState();
+}
+
+function renderAchievements(){
+  const container = document.getElementById('achievements');
+  container.innerHTML = '';
+  ACHIEVEMENTS.forEach(a => {
+    const got = !!STATE.achievements[a.id];
+    const el = document.createElement('div');
+    el.className = 'ach';
+    el.style.opacity = got ? '1' : '0.45';
+    el.innerText = `${got ? '🏆' : '🔒'} ${a.name}`;
+    container.appendChild(el);
+  });
+}
+
+/* -------------------- Auto attempt functionality -------------------- */
+let autoInterval = null;
+function startAutoAttempts(){
+  if(!STATE.activeTarget){ logLine('Select a target before auto-attempt.', 'error'); return; }
+  if(STATE.autoAttempt) return;
+  STATE.autoAttempt = true;
+  document.getElementById('autoBtn').disabled = true;
+  document.getElementById('stopAuto').disabled = false;
+  autoInterval = setInterval(()=>{
+    attemptSteal();
+    if(STATE.cooldownUntil > now()){
+      // cool down handled inside attemptSteal
+    }
+    // Stop if out of cash and no items? keep running though
+  }, GAME_CONFIG.autoAttemptIntervalMs);
+  logLine('Auto-attempt engaged.', 'info');
+}
+function stopAutoAttempts(){
+  if(autoInterval) clearInterval(autoInterval);
+  STATE.autoAttempt = false;
+  document.getElementById('autoBtn').disabled = false;
+  document.getElementById('stopAuto').disabled = true;
+  logLine('Auto-attempt stopped.', 'info');
+}
+
+/* -------------------- UI update -------------------- */
+function updateUI(){
+  document.getElementById('playerName').innerText = STATE.name;
+  document.getElementById('cash').innerText = fmtMoney(STATE.cash);
+  document.getElementById('heat').innerText = STATE.heat;
+  document.getElementById('skills').innerText = `Stealth: ${STATE.skills.stealth} • Lockpicking: ${STATE.skills.lock} • Speed: ${STATE.skills.speed}`;
+  document.getElementById('gear').innerText = STATE.gear.length ? STATE.gear.join(', ') : 'None';
+  document.getElementById('inventory').innerText = Object.keys(STATE.inventory).length ? JSON.stringify(STATE.inventory) : 'Empty';
+  document.getElementById('police').innerText = `${STATE.policeAlert}%`;
+  document.getElementById('time').innerText = new Date().toLocaleTimeString();
+  document.getElementById('runInfo').innerText = STATE.activeTarget ? STATE.activeTarget.name : 'No active job';
+
+  // cooldown display
+  const cdEl = document.getElementById('cooldown');
+  const nowTs = now();
+  if(STATE.cooldownUntil > nowTs) {
+    const left = Math.ceil((STATE.cooldownUntil - nowTs)/1000);
+    cdEl.innerText = `${left}s`;
+  } else cdEl.innerText = 'Ready';
+
+  // enable/disable buttons based on state
+  document.getElementById('attemptBtn').disabled = (!STATE.activeTarget);
+  document.getElementById('bribeBtn').disabled = (STATE.cash < 150 && !(STATE.inventory.bribe||0));
+  document.getElementById('layLowBtn').disabled = (STATE.heat <= 0);
+
+  // show shop and targets
+  showTargets();
+  renderShop();
+  renderAchievements();
+}
+
+/* -------------------- Save/Load init -------------------- */
+function initFromSaveOrNew(){
+  const raw = localStorage.getItem(GAME_CONFIG.localKey);
+  if(raw){
+    try{
+      loadState();
+    }catch(e){
+      newGame();
+    }
+  } else newGame();
+}
+
+/* -------------------- UI Wiring -------------------- */
+document.getElementById('renameBtn').addEventListener('click', renamePlayer);
+document.getElementById('newRun').addEventListener('click', ()=>{ if(confirm('Start a new run? This will reset progress.')) newGame(); });
+document.getElementById('saveBtn').addEventListener('click', saveState);
+document.getElementById('attemptBtn').addEventListener('click', attemptSteal);
+document.getElementById('layLowBtn').addEventListener('click', layLow);
+document.getElementById('bribeBtn').addEventListener('click', bribePolice);
+document.getElementById('autoBtn').addEventListener('click', startAutoAttempts);
+document.getElementById('stopAuto').addEventListener('click', stopAutoAttempts);
+document.getElementById('difficulty').addEventListener('change', ()=>{ showTargets(); updateUI(); });
+
+/* -------------------- Initialization -------------------- */
+(function boot(){
+  initFromSaveOrNew();
+  // ensure some starting cash if brand new
+  if(typeof STATE.cash !== 'number') STATE.cash = GAME_CONFIG.startCash;
+  showTargets();
+  renderShop();
+  renderAchievements();
+  updateUI();
+  logLine('Welcome to Tiny Heist! Select a target and click Attempt Steal to begin.', 'info');
+
+  // attach some keyboard shortcuts
+  window.addEventListener('keydown', (e)=>{
+    if(e.key===' '){ e.preventDefault(); attemptSteal(); }
+    if(e.key.toLowerCase()==='a'){ startAutoAttempts(); }
+    if(e.key.toLowerCase()==='s'){ saveState(); }
+  });
+})();
+
+/* -------------------- Extras: small sound cues using WebAudio -------------------- */
+const AudioCtx = (window.AudioContext || window.webkitAudioContext) ? new (window.AudioContext || window.webkitAudioContext)() : null;
+function beep(freq=600, dur=0.08, vol=0.05){
+  if(!AudioCtx) return;
+  const o = AudioCtx.createOscillator();
+  const g = AudioCtx.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.value = vol;
+  o.connect(g);
+  g.connect(AudioCtx.destination);
+  o.start();
+  setTimeout(()=>{ o.stop() }, dur*1000);
+}
+// Play subtle beep on success/failure logs
+const logObserver = new MutationObserver(muts=>{
+  muts.forEach(m=>{
+    m.addedNodes.forEach(node=>{
+      if(node.nodeType===1){
+        const text = node.textContent || '';
+        if(text.includes('Success!')) beep(900,0.09,0.06);
+        if(text.includes('Failed') || text.includes('Police')) beep(220,0.12,0.06);
+      }
+    })
+  })
+});
+logObserver.observe(document.getElementById('log'), {childList:true});
+
+/* -------------------- Expose functions for debugging in console -------------------- */
+window.tinyHeist = {
+  state: STATE,
+  save: saveState,
+  load: loadState,
+  buy: buyItem,
+  steal: attemptSteal,
+  layLow,
+  bribe: bribePolice,
+  showTargets
+};
+</script>
+</body>
+</html>
